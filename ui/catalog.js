@@ -100,19 +100,23 @@
     for (const m of text.slice(0, text.indexOf('pub const SETTINGS')).matchAll(arms)) for (const t of m[1].split('|')) if (t.trim()) out[t.trim()] ??= m[2];
     return out;
   }
-  // Those that are no choice of the option, or are worked out while the game runs.
+  // Better words for defaults that are no choice of the option: [what Darner's source says, the words]. If the source says something else, that counts.
   const WORDS = {
-    upscaler: 'DLSS, or FSR if the card has no DLSS', dlss_preset: 'M, or K at native', adapter: 'the card Windows picks', monitor: 'the main screen in Windows', language: 'the language of Windows',
-    console: 'Series X, or Series S on cards with up to 8 GB', scaling_mode: '2/3', sync_interval: 'Off, no waiting for the screen', rr_preset: 'picked by NVIDIA\'s library',
-    first_person_fov: 'the game\'s own angle', third_person_fov: 'the game\'s own angle', third_person_vehicle_fov: 'the game\'s own angle', first_person_vehicle_fov: 'the same as on foot',
-    preload_workers: 'all but two processor threads',
+    upscaler: ['DLSS where the card has it, else FSR', 'DLSS, or FSR if the card has no DLSS'], dlss_preset: ['m, k at native', 'M, or K at native'], adapter: ['Windows\' choice', 'the card Windows picks'],
+    monitor: ['Windows\' main one', 'the main screen in Windows'], scaling_mode: [undefined, '2/3'], sync_interval: [undefined, 'Off, no waiting for the screen'], rr_preset: ['auto', 'picked by NVIDIA\'s library'],
+    first_person_fov: ['game', 'the game\'s own angle'], third_person_fov: ['game', 'the game\'s own angle'], third_person_vehicle_fov: ['game', 'the game\'s own angle'], first_person_vehicle_fov: ['as on foot', 'the same as on foot'],
+    preload_workers: ['auto', 'all but two processor threads'],
   };
+  const inWords = (key, says) => WORDS[key] && WORDS[key][0] === says ? WORDS[key][1] : says;
 
-  function build(files, tag) {
+  /** Makes the list. A file a release does not have (undefined) leaves its part out; without settings, extra, look and en there is no list. */
+  function build(given, tag) {
+    const files = Object.fromEntries(Object.keys(FILES).map(k => [k, given[k] ?? ''])), missing = Object.keys(FILES).filter(k => !files[k]);
+    const listed = (file, name) => constant(files[file], name)?.v ?? [];
     const all = Object.values(files).filter(t => t[0] !== '{');
     const en = JSON.parse(files.en).messages;
     // Some texts are shouted. How their words are written is taken from all the others.
-    const loud = s => { const l = s.match(/\p{L}/gu) ?? []; return l.length > 4 && l.filter(c => /\p{Lu}/u.test(c)).length > l.length * .6; };
+    const loud = s => { const l = s.match(/\p{L}/gu) ?? []; return l.length > 3 && l.filter(c => /\p{Lu}/u.test(c)).length > l.length * .6; };
     const seen = {};
     for (const s of Object.values(en)) if (!loud(s)) for (const m of s.matchAll(/(^|[.:!?(„]\s*)?([\p{L}\d]+)/gu)) {
       // (Not at the start of a sentence, where every word is large.)
@@ -160,7 +164,7 @@
     const settings = new Map();
     const usual = usuals(files.settings);
     const setting = (key, page, label, about, choices, env, target) => settings.set(key, {
-      usual: WORDS[key] ?? usualOf(target), game: /field$|OutputSize$/i.test(target?.n ?? '') || undefined,
+      usual: inWords(key, usualOf(target)), game: /field$|OutputSize$/i.test(target?.n ?? '') || undefined,
       key, file: 'settings', section: page, label: texts(`setting.${key}.label`) ?? label,
       about: plain(texts(`setting.${key}.about.native`, `setting.${key}.about`)) ?? about,
       // (In the file a # begins a comment, so card "#1" is written as 1, which Darner reads as well.)
@@ -174,13 +178,13 @@
     }
 
     // Rows of the menu's own file and of controls.ini, those that do something in this release.
-    const names = Object.fromEntries(constant(files.ours, 'NAMES').v.map(x => words(x)));
+    const names = Object.fromEntries(listed('ours', 'NAMES').map(x => words(x)));
     const works = new Set([
       ...words(constant(files.ready, 'WORKS')), 'controls', 'generic_pads', 'hid_pads', 'hdr_paper_white', 'panel_corner', 'panel_opacity', 'panel_color', 'panel_small_detail',
-      ...constant(files.begin, 'ROWS').v.map(x => x.v[0].v),
-      ...constant(files.rows, 'ROWS').v.filter(x => x.n === 'now' || x.f?.does?.n?.endsWith('Now')).map(x => (x.f?.key ?? x.v[0]).v),
-      ...constant(files.ways, 'SWITCHES').v.map(x => x.v[0].v), ...strings(files.ways, 'is'),
-      ...constant(files.dualsense, 'ROWS').v.map(x => x.v[0].v),
+      ...listed('begin', 'ROWS').map(x => x.v[0].v),
+      ...listed('rows', 'ROWS').filter(x => x.n === 'now' || x.f?.does?.n?.endsWith('Now')).map(x => (x.f?.key ?? x.v[0]).v),
+      ...listed('ways', 'SWITCHES').map(x => x.v[0].v), ...strings(files.ways, 'is'),
+      ...listed('dualsense', 'ROWS').map(x => x.v[0].v),
     ]);
     const locked = new Set([...words(constant(files.lighting, 'BASE_WAY')), ...words(constant(files.lighting, 'NOT_HERE'))]);
     const raysOff = new Set(words(constant(files.lighting, 'RAYS_OFF_ONLY')));
@@ -195,6 +199,8 @@
       else if (/^ds_swipe_/.test(key)) of = 'ds_swipe';
       return plain(texts(`look.start.${of}.about.native`, `look.start.${of}.about`)) ?? '';
     };
+    // A row's default is its first value, but for those Darner names: if o.key == "panel_scale" { … *v == "100" … }.
+    const notFirst = Object.fromEntries([...files.extra.matchAll(/key == "(\w+)" \{[^{}]*\*v == "([^"]*)"/g)].map(m => [m[1], m[2]]));
     const rows = new Map(), byEnv = {};
     for (const s of constant(files.extra, 'STARTS').v) {
       const key = s.f.key.v, set = settings.get(names[key] ?? key);
@@ -213,13 +219,13 @@
       else if (works.has(key) || key.startsWith('vibration_')) {
         rows.set(key, {
           key, file: s.f.store.v.endsWith('Controls') ? 'controls' : 'menu', label, about: about(key),
-          choices: table(s.f.values).map(([v, n]) => [v, choiceName(n)]), env: s.f.first?.v?.[0]?.v, std: key === 'panel_scale' ? '100' : String(table(s.f.values)[0][0]), ...extra,
+          choices: table(s.f.values).map(([v, n]) => [v, choiceName(n)]), env: s.f.first?.v?.[0]?.v, std: notFirst[key] ?? String(table(s.f.values)[0][0]), ...extra,
         });
       }
     }
     const special = {
-      '*console': { key: 'console', file: 'menu', usual: WORDS.console, label: say('look.console.label'), about: say('look.console.about'), choices: [['series-x', 'Xbox Series X'], ['series-s', 'Xbox Series S']], env: 'DARNER_CONSOLE' },
-      language: { key: 'language', file: 'menu', usual: WORDS.language, label: say('setting.language.label'), about: say('setting.language.about'), choices: [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pl', 'Polski'], ['pt-BR', 'Português (BR)'], ['cs', 'Čeština'], ['tr', 'Türkçe'], ['ru', 'Русский'], ['zh-CN', '简体中文'], ['zh-TW', '繁體中文']] },
+      '*console': { key: 'console', file: 'menu', usual: 'Series X, or Series S on cards with up to 8 GB', label: say('look.console.label'), about: say('look.console.about'), choices: [['series-x', 'Xbox Series X'], ['series-s', 'Xbox Series S']], env: 'DARNER_CONSOLE' },
+      language: { key: 'language', file: 'menu', usual: 'the language of Windows', label: say('setting.language.label'), about: say('setting.language.about'), choices: [['de', 'Deutsch'], ['en', 'English'], ['fr', 'Français'], ['es', 'Español'], ['it', 'Italiano'], ['pl', 'Polski'], ['pt-BR', 'Português (BR)'], ['cs', 'Čeština'], ['tr', 'Türkçe'], ['ru', 'Русский'], ['zh-CN', '简体中文'], ['zh-TW', '繁體中文']] },
     };
 
     // The menu's pages.
@@ -236,15 +242,17 @@
     const pages = tabs.filter(t => !t.quick);
     const into = id => pages.find(t => t.id === id) ?? pages[0];
 
-    const neuralRows = constant(files.neural, 'ROWS').v.map(r => words(r));
+    const neuralRows = listed('neural', 'ROWS').map(r => words(r));
     const percent = [...Array(21)].map((_, i) => [i * 5 + '%', i * 5 + '%']);
     const range = (a, b) => [...Array(b - a + 1)].map((_, i) => [String(a + i), String(a + i)]);
     const onOff = [['Off', 'Off'], ['On', 'On']];
     const nr = neuralRows.map(([k, label, text]) => {
       const set = settings.get({ enabled: 'neural_rendering', resolution: 'neural_rendering_scale' }[k]);
       if (set) { placed.add(set.key); return Object.assign(set, { label: label.replace(/^NR /, ''), about: text }); }
-      const choices = k === 'preset' || k === 'style' ? range(0, 3) : k === 'passes' ? range(1, 10) : /^(lights|mask|ui)$/.test(k) ? onOff : k === 'skin' ? [['Auto', 'auto'], ...percent] : percent;
-      return { key: k, file: 'dlss5', label: label.replace(/^NR /, ''), about: text, choices, std: { style: '1', skin: 'Auto' }[k] ?? (choices === percent ? '100%' : choices[0][0]) };
+      // Its text ends with the default, which also shows what kind of row it is: "Default: Off."
+      const std = /Default: ([^.]+)\.\s*$/.exec(text)?.[1];
+      const choices = k === 'passes' ? range(1, 10) : /^\d+$/.test(std) ? range(0, 3) : /^(On|Off)$/.test(std) ? onOff : std === 'Auto' ? [['Auto', 'auto'], ...percent] : percent;
+      return { key: k, file: 'dlss5', label: label.replace(/^NR /, ''), about: text, choices, std: choices.some(c => c[0] === std) ? std : choices[0][0] };
     });
     pages.splice(1, 0, { id: 'dlss5', name: 'DLSS 5', sections: [{ name: 'Neural Rendering', rows: nr }] });
 
@@ -257,6 +265,7 @@
       if (list.length) into(page).sections.push({ name: title('look.tab.' + id), untested: true, rows: list });
     }
     for (const p of pages) p.sections = p.sections.filter(s => s.rows.length);
+    for (const p of [...pages]) if (!p.sections.length) pages.splice(pages.indexOf(p), 1);
 
     // What Darner's menu shows only in its expert mode. (Without its lists, in a release that has them elsewhere, nothing is held back.)
     const simple = new Set(strings(files.look, 'simple')), starts = /Item::Start\(n\)\s*=>\s*matches!\(super::extra::STARTS\[n\]\.key,([\s\S]*?)\)/.exec(files.look.slice(files.look.indexOf('keep specialized controls in Expert')).replace(/\/\/[^\n]*/g, ''))?.[1];
@@ -274,7 +283,7 @@
     }
 
     // Darner's own picture presets, as its menu applies them.
-    const presets = constant(files.picture, 'PRESETS').v.map(({ v: [id, { f }] }) => {
+    const presets = listed('picture', 'PRESETS').map(({ v: [id, { f }] }) => {
       const s = f.series_s.v === 'true', x = k => f[k].v;
       const dlss = s ? ({ 540: 'performance', 626: 'balanced', 360: 'ultra performance' }[x('s_res')] ?? 'quality') : x('dlss');
       const set = {
@@ -290,16 +299,19 @@
       return { id: id.v, name: title('look.start.picture_preset.' + id.v), set };
     });
 
-    const score = constant(files.achievements, 'LIST').v, share = words(constant(files.rarity, 'SHARE'));
+    const score = listed('achievements', 'LIST'), share = words(constant(files.rarity, 'SHARE'));
     const achievements = score.map((a, i) => {
       const n = String(i + 1).padStart(2, '0');
       const [name, text] = [say(`achievements.${n}.name`), say(`achievements.${n}.desc`)];
-      return { id: i + 1, name, about: text, score: a.v[0].v, secret: a.v[1].v === 'true' || undefined, share: share[i] / 100 };
+      return { id: i + 1, name, about: text, score: a.v[0].v, secret: a.v[1].v === 'true' || undefined, share: share[i] === undefined ? undefined : share[i] / 100 };
     });
+    // The one for all the others is not in Darner's table: it has a name only, and no score.
+    const last = score.length + 1, name = say(`achievements.${last}.name`);
+    if (score.length && name) achievements.push({ id: last, name, about: say(`achievements.${last}.desc`), score: 0, all: true });
 
     for (const o of pages.flatMap(p => p.sections.flatMap(s => s.rows))) { for (const c of o.choices) c[1] = shown(c[1]);
       if (new Set(o.choices.map(c => c[1])).size === 1 && o.choices.length > 1) for (const c of o.choices) c[1] += ' ' + c[0]; }
-    const out = { tag, quick, presets, achievements, pages };
+    const out = { tag, quick, presets, achievements, pages, missing: missing.length ? missing : undefined };
     const n = pages.flatMap(p => p.sections.flatMap(s => s.rows));
     if (n.length < 100 || n.some(o => !o.label || !o.choices.length)) throw new Error(`the catalog is not complete (${n.length} options)`);
     return JSON.parse(JSON.stringify(out));

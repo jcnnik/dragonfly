@@ -1,6 +1,7 @@
 // Checks ui/catalog.json, and that a source it cannot read is refused: node tools/check.mjs
+// With a checkout of Darner also that a release without some of the files still gives a list: node tools/check.mjs <folder>
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import '../ui/catalog.js';
 
 const c = JSON.parse(readFileSync(new URL('../ui/catalog.json', import.meta.url), 'utf8'));
@@ -25,6 +26,8 @@ for (const p of c.presets) for (const [k, v] of Object.entries(p.set)) assert.ok
 assert.deepEqual([by.hdr.file, by.console.file, by.vibration_strength.file, by.intensity.file], ['settings', 'menu', 'controls', 'dlss5']);
 assert.equal(c.achievements.reduce((n, a) => n + a.score, 0), 1000);
 assert.ok(c.achievements.every(a => a.name && a.about));
+assert.deepEqual(c.achievements.filter(a => a.all).map(a => [a.id, a.score]), [[c.achievements.length, 0]]);
+assert.equal(c.missing, undefined, 'every file was there');
 
 for (const l of Catalog.LOOKS) for (const [k, v] of Object.entries(l.set)) assert.ok(by[k]?.section === 'untested' && !Catalog.NO_LOOK.includes(k) && by[k].choices.some(x => x[0] === v), `${l.name}: ${k} = ${v}`);
 
@@ -35,4 +38,16 @@ assert.ok(c.quick.every(k => !by[k].expert));
 
 const nothing = Object.fromEntries(Object.keys(Catalog.FILES).map(k => [k, k === 'en' ? '{"messages":{}}' : 'pub fn none() {}']));
 assert.throws(() => Catalog.build(nothing, 'v0'), 'a source of another shape is refused');
+const folder = process.argv[2];
+if (folder) {
+  const files = Object.fromEntries(Object.entries(Catalog.FILES).filter(([, p]) => existsSync(`${folder}/${p}`)).map(([k, p]) => [k, readFileSync(`${folder}/${p}`, 'utf8').replace(/\r\n/g, '\n')]));
+  for (const k of Object.keys(files)) {
+    const without = () => Catalog.build({ ...files, [k]: undefined }, 'v0');
+    if (['settings', 'extra', 'look', 'en'].includes(k)) assert.throws(without, `no list without ${k}`);
+    else assert.ok(without().missing.includes(k), `a list without ${k}`);
+  }
+  // A default Darner changes is the one shown, also where there are better words for the old one.
+  const other = Catalog.build({ ...files, settings: files.settings.replace('"m, k at native"', '"l"') }, 'v0');
+  assert.equal(other.pages.flatMap(p => p.sections.flatMap(s => s.rows)).find(o => o.key === 'dlss_preset').usual, 'l');
+}
 console.log(`${all.length} options, all sound`);

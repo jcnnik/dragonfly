@@ -189,16 +189,19 @@ const newer = () => { const now = installed(), r = releases?.find(r => !r.test);
 function adopt(c) { C = c; gather(); selfExplained(); gather(); }
 
 async function load() {
-  S = { ...await ask('state'), failed: S.failed };
+  S = { ...await ask('state'), failed: S.failed, listFailed: S.listFailed };
   S.env ??= {}; S.config ??= {};
   document.body.classList.toggle('calm', S.config.motion === false);
   gather(); selfExplained(); gather();
 }
 
-/** The options of the release that is installed: made from Darner's own source once, then kept. */
+/** The options of the release that is installed: made from Darner's own source once, then kept. If that fails, it is tried again after a while. */
+let tried = 0;
 async function follow() {
   const tag = installed();
-  if (!tag || tag === C.tag || S.listFailed === tag) return;
+  if (tag === C.tag) S.listFailed = undefined;
+  if (!tag || tag === C.tag || (S.listFailed === tag && Date.now() - tried < 600000)) return;
+  tried = Date.now();
   try {
     let c = tag === builtIn.tag ? builtIn : await ask('catalog', tag);
     if (c !== builtIn && c?.by !== S.launcher) {
@@ -208,6 +211,7 @@ async function follow() {
       await ask('keepCatalog', tag, c);
     }
     const before = new Set(options.keys());
+    S.listFailed = undefined;
     adopt(c);
     const fresh = [...options.keys()].filter(k => !before.has(k)).length;
     if (!typing()) show();
@@ -415,6 +419,7 @@ function settingsHead() {
   const notes = [];
   if (S.running === 'game') notes.push('The game is running. What you change here applies from the next start.');
   if (S.listFailed) notes.push(`This list is from ${C.tag}. The one for ${S.listFailed} could not be loaded, so new settings may be missing.`);
+  else if (C.missing) notes.push(`${C.tag} does not have all the files this list is made from (${C.missing.join(', ')}), so some settings may be missing.`);
   for (const f of Object.values(S.files)) if (f.error) notes.push(f.error);
   $('#head')?.replaceChildren(...notes.map(n => el('p.note', null, n)));
 }
@@ -701,12 +706,16 @@ draw.trophies = async main => {
   main.append(box);
   const mine = new Map((await attempt(ask, 'achievements') ?? []).map(([id, percent, time]) => [id, { percent, time }]));
   if (!box.isConnected) return;
-  const all = C.achievements.map(a => ({ ...a, ...mine.get(a.id) })), has = all.filter(a => a.time);
+  const all = C.achievements.map(a => ({ ...a, ...mine.get(a.id) }));
+  // The one for all the others is not in Darner's file, it follows from them.
+  const last = all.find(a => a.all), others = all.filter(a => a !== last), got = others.filter(a => a.time);
+  if (last) Object.assign(last, { percent: Math.floor(got.length * 100 / others.length), time: got.length === others.length ? Math.max(...got.map(a => a.time)) : 0 });
+  const has = all.filter(a => a.time);
   const sum = l => l.reduce((n, a) => n + a.score, 0);
-  all.sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || (b.percent ?? 0) - (a.percent ?? 0) || b.share - a.share);
+  all.sort((a, b) => (b.time ?? 0) - (a.time ?? 0) || (b.percent ?? 0) - (a.percent ?? 0) || (b.share ?? 0) - (a.share ?? 0));
   box.append(el('div.score', null, el('div', null, el('b', null, has.length), el('span', null, `of ${all.length} achievements`)), el('div', null, el('b', null, sum(has)), el('span', null, `of ${sum(all).toLocaleString('en')} gamerscore`))),
     el('div.trophies', null, enter(all.map(a => {
-      const t = el('div.trophy', null, el('b', null, a.name), el('em', null, a.score), el('span', null, a.secret && !a.time ? 'Secret until you have it.' : a.about), el('small', null, a.time ? new Date(a.time * 1000).toLocaleDateString('en-GB') : `${a.share.toLocaleString('en', { maximumFractionDigits: 1 })}% have it`), a.percent && !a.time ? el('div.part') : '');
+      const t = el('div.trophy', null, el('b', null, a.name), el('em', null, a.score), el('span', null, a.secret && !a.time ? 'Secret until you have it.' : a.about), el('small', null, a.time ? new Date(a.time * 1000).toLocaleDateString('en-GB') : a.share === undefined ? '' : `${a.share.toLocaleString('en', { maximumFractionDigits: 1 })}% have it`), a.percent && !a.time ? el('div.part') : '');
       t.classList.toggle('has', !!a.time);
       t.style.setProperty('--p', (a.percent ?? 0) + '%');
       return t;
@@ -806,8 +815,10 @@ addEventListener('focus', async () => {
   resting();
   // The game's own menu may have changed the files meanwhile.
   if (!C || busy || listening || typing() || popFor) return;
-  const before = JSON.stringify([S.files, S.sha, S.backups]);
+  const before = JSON.stringify([S.files, S.sha, S.backups]), sha = S.sha;
   try { await load(); } catch { return; }
+  // (Something else may have put another release there: VI Tools, or the player.)
+  if (S.sha !== sha) look(); else follow();
   if (JSON.stringify([S.files, S.sha, S.backups]) !== before && !['updates', 'system'].includes(page)) show();
 });
 

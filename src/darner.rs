@@ -112,16 +112,16 @@ impl Place {
         self.dir.join("launcher-backup")
     }
 
-    /// The game's folder: Darner's own, the one in game-dir.txt, the one the environment names, or the only one nearby.
+    /// The game's folder: Darner's own, the one in game-dir.txt, the one the environment names, the one chosen when Darner itself asked (game-folder.txt in its home), or the only one nearby.
     pub fn game(&self) -> Option<PathBuf> {
         let has = |d: &PathBuf| d.join(GAME).is_file();
-        let noted = || {
-            let line = fs::read_to_string(self.dir.join("game-dir.txt")).ok()?;
+        let noted = |file: PathBuf| {
+            let line = fs::read_to_string(file).ok()?;
             let line = line.trim_start_matches('\u{feff}').lines().next()?.trim().to_owned();
             (!line.is_empty()).then(|| PathBuf::from(line))
         };
-        let noted = noted();
-        let known = [Some(self.dir.clone()), noted.clone(), var("DARNER_GAME_DIR")].into_iter().flatten().find(has);
+        let (noted, asked) = (noted(self.dir.join("game-dir.txt")), noted(home().join("game-folder.txt")));
+        let known = [Some(self.dir.clone()), noted.clone(), var("DARNER_GAME_DIR"), asked].into_iter().flatten().find(has);
         // (Without any, the noted one, so that the page can say which is missing.)
         known.or_else(|| self.game_nearby()).or(noted)
     }
@@ -419,13 +419,17 @@ fn sum_in(body: &str) -> Option<String> {
     body.lines().filter(|l| l.contains(EXE)).find_map(|l| l.split(|c: char| !c.is_ascii_alphanumeric()).find(hash)).map(str::to_lowercase)
 }
 
-/// The source files of a release the list of options is made from.
+/// The source files of a release the list of options is made from. One the release does not have is left out.
 pub fn sources(tag: &str, paths: &[String]) -> R<Value> {
     if !is_tag(tag) || paths.iter().any(|p| p.contains("..") || p.contains(['?', '#', '%', ' '])) {
         return Err("unknown version".into());
     }
-    let get = |p: &String| get(&format!("{REPO}/raw/tag/{tag}/{p}")).map(|t| t.replace("\r\n", "\n"));
-    std::thread::scope(|s| paths.iter().map(|p| (p, s.spawn(move || get(p)))).collect::<Vec<_>>().into_iter().map(|(p, t)| Ok((p.clone(), t.join().map_err(|_| "stopped")??))).collect::<R<BTreeMap<_, _>>>()).map(|m| json!(m))
+    let get = |p: &String| match get(&format!("{REPO}/raw/tag/{tag}/{p}")) {
+        Ok(t) => Ok(Some(t.replace("\r\n", "\n"))),
+        Err(e) if e.contains("error: 404") => Ok(None),
+        Err(e) => Err(e),
+    };
+    std::thread::scope(|s| paths.iter().map(|p| (p, s.spawn(move || get(p)))).collect::<Vec<_>>().into_iter().filter_map(|(p, t)| t.join().unwrap_or_else(|_| Err("stopped".into())).transpose().map(|t| Ok((p.clone(), t?)))).collect::<R<BTreeMap<_, _>>>()).map(|m| json!(m))
 }
 
 fn catalog_file(tag: &str) -> R<PathBuf> {
@@ -868,6 +872,7 @@ mod tests {
     fn the_game_is_found_nearby_if_there_is_only_one() {
         let root = std::env::temp_dir().join(format!("dragonfly-game-{}", std::process::id()));
         let p = Place { dir: root.join("Builds").join("Darner") };
+        std::env::set_var("DARNER_HOME", &p.dir);
         let (one, two) = (root.join("Game"), root.join("Builds").join("Other"));
         for d in [&p.dir, &one, &two] {
             fs::create_dir_all(d).unwrap();
@@ -877,6 +882,8 @@ mod tests {
         assert_eq!(p.game(), Some(one.clone()));
         fs::write(two.join(GAME), "").unwrap();
         assert_eq!(p.game_nearby(), None);
+        fs::write(p.dir.join("game-folder.txt"), format!("{}\r\n", one.display())).unwrap();
+        assert_eq!(p.game(), Some(one));
         // What is noted counts before what is found, and Darner's own folder before both.
         fs::write(p.dir.join("game-dir.txt"), two.display().to_string()).unwrap();
         assert_eq!(p.game(), Some(two));
