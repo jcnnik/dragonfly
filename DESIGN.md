@@ -27,5 +27,5 @@ Radii are 6, 8 and 10 px, 8 for controls. Space goes in steps of 4 px. Text is 1
 
 - `--ease` for everything that moves, 0.2 to 0.5 s. Rows enter one after the other, 16 ms apart.
 - The marker of a choice slides from the old value to the new one.
-- The wing follows the pointer with its light, at 30 pictures a second. On Play it beats and lights up. It rests on every other page, without focus and while the game runs.
+- The wing follows the pointer with its light, at 30 pictures a second. On Play it takes off with a few calm strokes, one a second at most, and then glides for as long as the game loads. Nothing in the launcher flickers or flashes. It rests on every other page, without focus and while the game runs.
 - "Motion: Off" on the System page and Windows' own setting for less motion stop all of it.

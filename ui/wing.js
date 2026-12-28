@@ -5,7 +5,7 @@ const Wing = (() => {
 in vec2 a; void main() { gl_Position = vec4(a, 0., 1.); }`;
   const FRAGMENT = `#version 300 es
 precision highp float;
-uniform vec2 size, mouse; uniform float time, beat, glow;
+uniform vec2 size, mouse, stroke; uniform float time, glow;
 out vec4 colour;
 const float PI = 3.14159265;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -93,13 +93,13 @@ void main() {
   p.x -= .5 * size.x / size.y;                       // from the right edge
   vec3 ground = mix(vec3(.030, .064, .070), vec3(.050, .112, .118), smoothstep(-.6, 1.2, uv.x + uv.y * .7 - .4));
   vec3 light = normalize(vec3(mouse.x * .42 + .16 * sin(time * .21), mouse.y * .42 + .14 * cos(time * .17), 1.));
-  float stroke = beat * sin(time * 62.) * .16 + sin(time * .5) * .006;
   vec3 c = ground;
   vec2 root = vec2(.16, -.40) + mouse * vec2(-.010, -.008);
   for (int i = 1; i >= 0; i--) {
     float hind = float(i);
-    vec2 q = turn(mix(2.60, 2.95, hind) + stroke * (hind > .5 ? -1. : 1.)) * (p - root - vec2(.0, .03) * hind);
-    q.y = -q.y / (1. - beat * .25 * abs(sin(time * 62.)));
+    float s = (hind > .5 ? stroke.y : stroke.x);
+    vec2 q = turn(mix(2.60, 2.95, hind) + s + sin(time * .5) * .006) * (p - root - vec2(.0, .03) * hind);
+    q.y = -q.y / (1. - 6. * s * s);   // a wing turned away looks narrower
     vec4 w = wing(q / mix(1.46, 1.42, hind), 3.1 + hind * 5.3, hind, light);
     w.rgb *= mix(1., .62, hind);
     // What lies behind a wing is seen through it.
@@ -131,9 +131,9 @@ void main() {
     gl.enableVertexAttribArray(0);
     gl.bindAttribLocation(program, 0, 'a');
     gl.vertexAttribPointer(gl.getAttribLocation(program, 'a'), 2, gl.FLOAT, false, 0, 0);
-    const at = Object.fromEntries(['size', 'mouse', 'time', 'beat', 'glow'].map(n => [n, gl.getUniformLocation(program, n)]));
+    const at = Object.fromEntries(['size', 'mouse', 'time', 'stroke', 'glow'].map(n => [n, gl.getUniformLocation(program, n)]));
 
-    let on = false, still = false, frame = 0, last = 0, time = 40, beat = 0, wanted = 0, glow = 0;
+    let on = false, still = false, frame = 0, last = 0, time = 40, flying = false, since = 0, phase = 0, swing = 0, ahead = 0, glow = 0;
     const mouse = [.25, .35], to = [.25, .35];
     addEventListener('pointermove', e => { to[0] = e.clientX / innerWidth * 2 - 1; to[1] = 1 - e.clientY / innerHeight * 2; });
 
@@ -141,19 +141,25 @@ void main() {
       frame = 0;
       if (!on) return;
       const step = Math.min(.1, (now - last) / 1000);
-      // Thirty pictures a second are enough for light that wanders; the beat gets them all.
-      if (step >= .031 || wanted || beat > .01 || still) {
+      // Thirty pictures a second are enough for light that wanders, sixty for wings that beat.
+      if (step >= (flying || swing > .002 ? .0155 : .031) || still) {
         last = now;
         time += step;
-        beat += (wanted - beat) * Math.min(1, step * 5);
-        glow += (wanted - glow) * Math.min(1, step * 2.5);
+        // A few calm strokes to take off, then a slow glide for as long as it takes. Never fast: a flicker hurts the eyes.
+        since += step;
+        const lift = Math.exp(-since / 2.2);
+        phase += step * 2 * Math.PI * (.32 + .68 * lift);
+        swing += ((flying ? .035 + .105 * lift : 0) - swing) * Math.min(1, step * 3);
+        // As dragonflies do: both pairs together to take off, the hind wings ahead by up to a quarter of a stroke in flight.
+        ahead = 1.3 * (1 - lift);
+        glow += ((flying ? .25 + .45 * lift : 0) - glow) * Math.min(1, step * 2);
         for (const i of [0, 1]) mouse[i] += (to[i] - mouse[i]) * Math.min(1, step * 3.5);
         const scale = Math.min(devicePixelRatio, 1.25), w = Math.round(canvas.clientWidth * scale), h = Math.round(canvas.clientHeight * scale);
         if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; gl.viewport(0, 0, w, h); }
         gl.uniform2f(at.size, w, h);
         gl.uniform2f(at.mouse, mouse[0], mouse[1]);
         gl.uniform1f(at.time, time);
-        gl.uniform1f(at.beat, beat);
+        gl.uniform2f(at.stroke, swing * Math.sin(phase), .6 * swing * Math.sin(phase + ahead));
         gl.uniform1f(at.glow, glow);
         gl.drawArrays(gl.TRIANGLES, 0, 3);
       }
@@ -164,7 +170,7 @@ void main() {
     return {
       /** Draws or rests; `quiet`: one picture that does not move. */
       on(is, quiet) { on = is; still = quiet; wake(); },
-      beat(is) { wanted = is && !still ? 1 : 0; wake(); },
+      beat(is) { is = !!is && !still; if (is && !flying) since = phase = 0; flying = is; wake(); },
     };
   };
 })();
