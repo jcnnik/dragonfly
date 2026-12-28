@@ -94,6 +94,9 @@ main { position: relative; flex: 1; min-height: 0; display: flex; }
 .search svg { width: 15px; height: 15px; flex: none; }
 .search input { flex: 1; outline: 0; color: var(--bone); user-select: text; cursor: text; }
 .search input::placeholder { color: var(--faint); }
+.mode { display: flex; align-items: center; justify-content: space-between; padding: 0 0 14px 11px; color: var(--soft); }
+.mode .switch { transform: scale(.82); transform-origin: right; }
+.held { padding: 16px 0 0; color: var(--faint); }
 .pages button { display: flex; justify-content: space-between; align-items: center; width: 100%; padding: 7px 11px; border-radius: 8px; color: var(--soft); transition: background .15s, color .15s; }
 .pages button:hover { color: var(--bone); background: var(--one); }
 .pages button[aria-current] { color: var(--bone); background: var(--two); font-weight: 600; }

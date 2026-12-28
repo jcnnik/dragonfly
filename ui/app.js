@@ -172,7 +172,7 @@ function selfExplained() {
       const list = range ? Array.from({ length: range[2] - range[1] + 1 }, (_, i) => String(+range[1] + i)) : v?.split(', ').slice(1);
       if (list?.length && !/path/.test(v)) {
         const about = all.slice(label.length + 1).split('Values:')[0].trim();
-        found.push({ key: m[1], file: 'settings', section, usual: /^default \((\w+)\)/.exec(v)?.[1], label: label.length < 48 ? label : m[1][0].toUpperCase() + m[1].slice(1).replace(/_/g, ' '), about: label.length < 48 ? about : all.split('Values:')[0].trim(), choices: list.map(x => [x, { on: 'On', off: 'Off' }[x] ?? x]), env: /(DARNER_\w+) wins/.exec(all)?.[1] });
+        found.push({ key: m[1], file: 'settings', section, expert: true, usual: /^default \((\w+)\)/.exec(v)?.[1], label: label.length < 48 ? label : m[1][0].toUpperCase() + m[1].slice(1).replace(/_/g, ' '), about: label.length < 48 ? about : all.split('Values:')[0].trim(), choices: list.map(x => [x, { on: 'On', off: 'Off' }[x] ?? x]), env: /(DARNER_\w+) wins/.exec(all)?.[1] });
       }
     }
     words = [];
@@ -369,11 +369,18 @@ draw.settings = main => {
   tab ??= C.pages[0].id;
   const input = el('input', { type: 'text', placeholder: 'Search', value: query, 'aria-label': 'Search settings', spellcheck: 'false', oninput() { query = input.value; settingsRows(); } });
   main.append(el('div.settings', null,
-    el('div.side', null, el('label.search', null, icon('find'), input), el('div.pages', { id: 'pages' })),
+    el('div.side', null, el('label.search', null, icon('find'), input),
+      el('div.mode', null, el('span', { id: 'expert-name' }, 'Expert mode'), el('button.switch', { id: 'expert', role: 'switch', 'aria-labelledby': 'expert-name', 'aria-checked': String(S.config.expert === true), onclick: () => expert(S.config.expert !== true) })),
+      el('div.pages', { id: 'pages' })),
     el('div.rows', { id: 'rows' }), el('div.about', { id: 'about' })));
   settingsRows();
 };
 const visible = o => !(o.own && trueKeys());
+/** Expert settings are held back until the switch is on. Search and "Changed" always have them. */
+const shown = o => visible(o) && (S.config.expert === true || !o.expert);
+const rowsOf = p => p.sections.flatMap(s => s.rows).filter(shown);
+const shownPages = () => C.pages.filter(p => rowsOf(p).length);
+const expert = is => attempt(async () => { await ask('configure', 'expert', is); S.config.expert = is; const s = $('#expert'); s.setAttribute('aria-checked', String(is)); settingsRows(); });
 function settingsRows() {
   const all = [...options.values()], q = lower(query.trim()), rows = $('#rows');
   const pages = $('#pages');
@@ -381,22 +388,24 @@ function settingsRows() {
   const open = (id, only) => () => { tab = id; onlySet = only; query = $('.search input').value = ''; settingsRows(); };
   const changed = all.filter(isSet).length;
   pages.replaceChildren(link('Changed', changed, onlySet && !q, open(tab, true)), el('hr'),
-    ...C.pages.map(p => link(p.name, p.sections.flatMap(s => s.rows).filter(isSet).length, !onlySet && !q && p.id === tab, open(p.id, false))));
+    ...shownPages().map(p => link(p.name, rowsOf(p).filter(isSet).length, !onlySet && !q && p === (shownPages().find(p => p.id === tab) ?? shownPages()[0]), open(p.id, false))));
   const hit = o => q.split(/\s+/).every(w => lower(`${o.label} ${o.key} ${o.group} ${o.page.name} ${o.about}`).includes(w));
-  let groups, p = C.pages.find(p => p.id === tab) ?? C.pages[0];
+  let groups, p = shownPages().find(p => p.id === tab) ?? shownPages()[0];
   if (q) {
     const found = all.filter(hit).sort((a, b) => lower(b.label).includes(q) - lower(a.label).includes(q));
     groups = [{ name: '', rows: found }];
   } else if (onlySet) groups = C.pages.map(p => ({ name: p.name, rows: p.sections.flatMap(s => s.rows).filter(isSet) }));
-  else groups = p.sections.map(s => ({ ...s, rows: s.rows.filter(visible) }));
+  else groups = p.sections.map(s => ({ ...s, rows: s.rows.filter(shown) }));
   groups = groups.filter(g => g.rows.length);
   const left = !q && !onlySet ? p.sections.flatMap(s => s.rows).filter(o => !visible(o)).length : 0;
+  const held = !q && !onlySet && S.config.expert !== true ? p.sections.flatMap(s => s.rows).filter(o => visible(o) && o.expert) : [], heldSet = held.filter(isSet).length;
   rows.replaceChildren(
     el('div.top', null, el('h1', null, q ? 'Search' : onlySet ? 'Changed' : p.name), resets(q || onlySet ? undefined : p)),
     el('div', { id: 'head' }),
     ...!q && !onlySet && p.id === 'picture' && C.presets.length ? [presets()] : [],
     ...left ? [el('p.note', null, `TrueKeys has the keyboard and mouse, so ${left} rows for the built-in controls are hidden.`)] : [],
     ...enter(groups.flatMap(g => [...g.name ? [el('h2', null, g.name + (g.untested ? ' (effect untested)' : ''))] : [], ...g.rows.map(row)])),
+    ...held.length ? [el('p.held', null, `${held.length} more in expert mode${heldSet ? `, ${heldSet} of them changed` : ''}. `, el('button.link', { onclick: () => expert(true) }, 'Show them'))] : [],
     ...groups.length ? [] : [el('p.empty', null, q ? 'No setting matches.' : 'Everything is at its default.')]);
   rows.scrollTop = 0;
   settingsHead();
@@ -411,7 +420,7 @@ function settingsHead() {
 }
 /** Back to the defaults: this page's options, or all of them on a second click. */
 function resets(p) {
-  const set = list => list.filter(o => held(o) !== none(o) && !fixed(o)), here = p ? set(p.sections.flatMap(s => s.rows)) : [], all = set([...options.values()]);
+  const set = list => list.filter(o => held(o) !== none(o) && !fixed(o)), here = p ? set(rowsOf(p)) : [], all = set([...options.values()]);
   const back = (list, said) => chooseAll(list.map(o => [o, none(o)]), said);
   const every = el('button.btn', { disabled: !all.length, onblur: () => sure(false), onclick: () => every.dataset.sure ? back(all, 'All settings are back to default') : sure(true) }, 'Reset all');
   const sure = is => { if (is) every.dataset.sure = '1'; else delete every.dataset.sure; every.textContent = is ? 'Reset all settings?' : 'Reset all'; };
@@ -451,8 +460,8 @@ function refresh(o) {
   for (const b of $$('.quick button')) $('b', b).textContent = nameOf(options.get(b.dataset.key));
   if (page === 'settings') {
     if (o.key === 'pc_controls' || o.key === 'console') return settingsRows();
-    for (const [i, p] of C.pages.entries()) {
-      const b = $$('#pages button')[i + 1], n = p.sections.flatMap(s => s.rows).filter(isSet).length;
+    for (const [i, p] of shownPages().entries()) {
+      const b = $$('#pages button')[i + 1], n = rowsOf(p).filter(isSet).length;
       b.replaceChildren(p.name, n ? el('small', null, n) : '');
     }
     $$('#pages button')[0].replaceChildren('Changed', el('small', null, [...options.values()].filter(isSet).length));

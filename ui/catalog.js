@@ -258,6 +258,21 @@
     }
     for (const p of pages) p.sections = p.sections.filter(s => s.rows.length);
 
+    // What Darner's menu shows only in its expert mode. (Without its lists, in a release that has them elsewhere, nothing is held back.)
+    const simple = new Set(strings(files.look, 'simple')), starts = /Item::Start\(n\)\s*=>\s*matches!\(super::extra::STARTS\[n\]\.key,([\s\S]*?)\)/.exec(files.look.slice(files.look.indexOf('keep specialized controls in Expert')).replace(/\/\/[^\n]*/g, ''))?.[1];
+    const fine = new Set(words(constant(files.extra, 'FINE')));
+    if (simple.size && starts) {
+      for (const m of starts.matchAll(/"(\w+)"/g)) simple.add(m[1]);
+      // And some that need no expert to be understood.
+      for (const k of ['console', 'vignette', 'lens_flare', 'depth_of_field', 'heat_haze', 'weather', 'draw_distance', 'crowd_density', 'traffic_density', 'dlc_owned']) simple.add(k);
+      const rowOf = new Map([...rows].map(([k, o]) => [o.key, k]));
+      const open = new Set(['dlss5', 'display', 'stats']), special = new Set(['sync_interval', 'pace', 'record_side', 'cores']);
+      for (const p of pages) for (const o of p.sections.flatMap(s => s.rows)) {
+        const names = [o.key, rowOf.get(o.key)];
+        if (p.id === 'controls' ? names.some(k => fine.has(k)) : open.has(p.id) ? special.has(o.key) : !names.some(k => simple.has(k))) o.expert = true;
+      }
+    }
+
     // Darner's own picture presets, as its menu applies them.
     const presets = constant(files.picture, 'PRESETS').v.map(({ v: [id, { f }] }) => {
       const s = f.series_s.v === 'true', x = k => f[k].v;

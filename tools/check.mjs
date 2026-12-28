@@ -28,6 +28,11 @@ assert.ok(c.achievements.every(a => a.name && a.about));
 
 for (const l of Catalog.LOOKS) for (const [k, v] of Object.entries(l.set)) assert.ok(by[k]?.section === 'untested' && !Catalog.NO_LOOK.includes(k) && by[k].choices.some(x => x[0] === v), `${l.name}: ${k} = ${v}`);
 
+// Expert mode holds back the special ones, and not what everybody needs.
+assert.ok(by.dlss_preset.expert && by.global_illumination_quality.expert && by.ds_stiffness.expert);
+assert.ok(!['resolution', 'console', 'frame_rate', 'upscaler', 'upscaler_mode', 'frame_generation', 'ray_tracing', 'hdr', 'motion_blur', 'pc_controls', 'dlc_owned'].some(k => by[k].expert));
+assert.ok(c.quick.every(k => !by[k].expert));
+
 const nothing = Object.fromEntries(Object.keys(Catalog.FILES).map(k => [k, k === 'en' ? '{"messages":{}}' : 'pub fn none() {}']));
 assert.throws(() => Catalog.build(nothing, 'v0'), 'a source of another shape is refused');
 console.log(`${all.length} options, all sound`);

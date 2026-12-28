@@ -9,7 +9,7 @@ Dragonfly is a small Windows launcher for a build of a game. It starts the build
 ## What it does
 
 - **Home:** starts the game and shows whether it is being prepared or running. The most used settings can be changed right there.
-- **Settings:** has every option of the build, each with a description and its default. It has search, presets, a list of what you changed, and a reset for one page or everything.
+- **Settings:** has every option of the build, each with a description and its default. It has search, presets, a list of what you changed, and a reset for one page or everything. Special options stay out of the way until you turn on expert mode.
 - **Keys:** changes the key bindings.
 - **Mods:** turns mods on and off.
 - **Runtimes:** installs the libraries for DLSS, FSR and XeSS, and shows their versions.
