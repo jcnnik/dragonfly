@@ -121,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     darner::tidy_up();
     let events = EventLoopBuilder::<Do>::with_user_event().build();
     let window = WindowBuilder::new()
-        .with_title("Dragonfly")
+        .with_title("Darner")
         .with_decorations(false)
         .with_undecorated_shadow(true)
         .with_window_icon(Icon::from_resource(1, None).ok())

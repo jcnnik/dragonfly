@@ -286,7 +286,7 @@ let started = 0;
 draw.start = main => {
   if (!S.dir || !S.installed || !S.gameThere) return first(main);
   main.append(el('div.start', null, enter([
-    el('h1', null, 'Dragonfly'),
+    el('h1', null, 'Darner'),
     el('p.status', { id: 'status' }),
     el('div.go', null, el('button.play', { id: 'play', onclick: play }, icon('go'), el('span'), el('i')), el('div.more', { id: 'more' })),
     el('div.quick', null, C.quick.map(k => options.get(k)).filter(Boolean).slice(0, 7).map(o => {
