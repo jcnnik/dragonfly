@@ -8,7 +8,7 @@
   const FILES = {
     settings: 'native/crates/darner-game/src/settings.rs', extra: F1 + 'extra.rs', look: F1 + 'look.rs', lighting: F1 + 'lighting.rs',
     picture: F1 + 'picture.rs', neural: F1 + 'neural.rs', ready: F1 + 'base/ready.rs', begin: F1 + 'base/begin.rs', ours: F1 + 'base/ours.rs',
-    rows: PC + 'rows.rs', ways: INPUT + 'ways.rs', dualsense: INPUT + 'dualsense.rs',
+    rows: PC + 'rows.rs', ways: INPUT + 'ways.rs', dualsense: INPUT + 'dualsense.rs', vibration: INPUT + 'vibration.rs',
     achievements: 'crates/darner-hle/src/achievements.rs', rarity: 'crates/darner-hle/src/achievements/rarity.rs',
     en: 'locales/en.json',
   };
@@ -201,6 +201,9 @@
     };
     // A row's default is its first value, but for those Darner names: if o.key == "panel_scale" { … *v == "100" … }.
     const notFirst = Object.fromEntries([...files.extra.matchAll(/key == "(\w+)" \{[^{}]*\*v == "([^"]*)"/g)].map(m => [m[1], m[2]]));
+    // The strengths of the vibration have theirs in a table: (AIM_STRENGTH_KEY, 0.0). Releases before v2026.12.30.01 do not have it.
+    const meant = x => x.t === 'id' ? constant(files.vibration, x.v)?.v : x.v;
+    for (const { v: [key, percent] } of listed('vibration', 'STRENGTH_DEFAULTS')) notFirst[meant(key)] = String(meant(percent));
     const rows = new Map(), byEnv = {};
     for (const s of constant(files.extra, 'STARTS').v) {
       const key = s.f.key.v, set = settings.get(names[key] ?? key);

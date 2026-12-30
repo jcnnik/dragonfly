@@ -592,7 +592,7 @@ const RUNTIMES: [(&str, &str, &str, &[&str]); 3] = [
         &["nvngx_dlss.dll", "nvngx_dlssd.dll", "nvngx_dlssg.dll", "sl.interposer.dll", "sl.common.dll", "sl.dlss.dll", "sl.dlss_g.dll", "sl.reflex.dll", "sl.pcl.dll"],
     ),
     ("amd", "get-fsr", "amd-fidelityfx", &["amd_fidelityfx_upscaler_dx12.dll", "amd_fidelityfx_framegeneration_dx12.dll", "amd_fidelityfx_loader_dx12.dll"]),
-    ("intel", "get-xess", "intel-xess", &["libxess_fg.dll", "libxell.dll"]),
+    ("intel", "get-xess", "intel-xess", &["libxess_fg.dll", "libxell.dll", "libxess.dll"]),
 ];
 /// DLSS 5's library, which Darner does not fetch and NVIDIA's own packages do not have. This is the one NVIDIA signed (310.9.16), which lies as one
 /// piece in a public archive: that piece alone is fetched, and counts only with this hash.

@@ -671,7 +671,7 @@ draw.mods = async main => {
 const RUNTIMES = {
   nvidia: ['NVIDIA DLSS', 'DLSS, Ray Reconstruction, frame generation and Reflex. For RTX cards.', 'about 120 MB', ['nvngx_dlss.dll', 'DLSS'], ['sl.interposer.dll', 'Streamline']],
   amd: ['AMD FSR', 'FSR upscaling and frame generation. Runs on any card, needed without RTX.', 'about 85 MB', ['amd_fidelityfx_upscaler_dx12.dll', 'FSR']],
-  intel: ['Intel XeSS', 'Intel\'s frame generation. Runs on any card.', '', ['libxess_fg.dll', 'XeSS']],
+  intel: ['Intel XeSS', 'XeSS upscaling and frame generation. Runs on any card.', '', ['libxess_fg.dll', 'XeSS']],
   neural: ['DLSS 5', 'Neural rendering for RTX 50 cards. NVIDIA\'s signed file, from the dlss-unlocked project on GitHub.', '174 MB', ['nvngx_dlssnr.dll', 'Version']],
 };
 let fetching, fetched = '';
@@ -681,6 +681,8 @@ draw.runtimes = async main => {
   main.append(box);
   const all = await attempt(ask, 'runtimes');
   if (!all || !box.isConnected) return;
+  // Darner before v2026.12.30.01 has no XeSS upscaler and does not fetch its file.
+  if (!options.get('upscaler')?.choices.some(c => c[0] === 'xess')) for (const r of all) r.missing = r.missing.filter(f => f !== 'libxess.dll');
   box.append(el('div.list', null, enter(all.map(r => {
     const [name, about, size, ...shown] = RUNTIMES[r.id], here = !r.missing.length, now = fetching === r.id;
     const is = here ? 'Installed: ' + shown.map(([f, n]) => `${n} ${r.files.find(x => x[0] === f)?.[1] ?? ''}`.trim()).join(', ')

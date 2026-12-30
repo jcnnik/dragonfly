@@ -24,6 +24,7 @@ assert.deepEqual([by.reflex.usual, by.pace.usual, by.ray_tracing.usual, by.draw_
 for (const k of c.quick) assert.ok(by[k], `${k} is there`);
 for (const p of c.presets) for (const [k, v] of Object.entries(p.set)) assert.ok(v === 'default' || by[k]?.choices.some(x => x[0] === v), `${p.id}: ${k} = ${v}`);
 assert.deepEqual([by.hdr.file, by.console.file, by.vibration_strength.file, by.intensity.file], ['settings', 'menu', 'controls', 'dlss5']);
+assert.deepEqual(['strength', 'gunfire_strength', 'gunfire_duration', 'vehicle_strength', 'aim_strength', 'driving_strength'].map(k => by['vibration_' + k].std), ['100', '50', '50', '50', '0', '0']);
 assert.equal(c.achievements.reduce((n, a) => n + a.score, 0), 1000);
 assert.ok(c.achievements.every(a => a.name && a.about));
 assert.deepEqual(c.achievements.filter(a => a.all).map(a => [a.id, a.score]), [[c.achievements.length, 0]]);
